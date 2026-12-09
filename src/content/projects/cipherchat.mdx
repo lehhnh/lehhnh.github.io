@@ -1,0 +1,52 @@
+---
+title: CipherChat
+summary: Browser-based messaging with true end-to-end encryption. No sign-up, no login, no messages stored on the server — all cryptography runs in your browser. Covered by 90 Vitest tests and 12 Playwright end-to-end tests.
+category: fullstack
+also: [security, testing]
+tags: [E2EE, Web Crypto, Vitest, Playwright, Live]
+priority: 30
+repo: https://github.com/lehhnh/E2EE-Chat
+demo: https://e2ee-chat-kappa.vercel.app/
+cover: ../../assets/projects/cipherchat.avif
+coverAlt: CipherChat app screenshot
+stack: [TypeScript, React, Tailwind CSS, Express, Vitest, Playwright]
+---
+
+## The problem
+
+Most chat apps encrypt messages "in transit", but the company running the server can still read them, and a breach of that server exposes everyone's history. CipherChat goes the other way: the server is only a relay. It never sees a key or a readable message, and there is no account to steal because there is no account at all.
+
+## How it works
+
+- **Identity is a key pair.** On first visit the browser generates an ECDH P-256 key pair and keeps it in IndexedDB. No email, no password.
+- **The invite link carries the key.** Creating a room gives a random UUIDv4 room ID and an invite link (or QR code) that includes your public key, so the first half of the key exchange happens outside the server.
+- **Both sides derive the same secret.** When the second person joins, the public keys are swapped through the socket and each browser derives the same AES-256-GCM key with ECDH. That key is marked non-extractable — JavaScript can use it but can never read it out.
+- **Every message is encrypted before it leaves the device**, with a new random 96-bit IV each time. The server forwards the ciphertext and forgets it.
+- **Manual verification.** Each side can compare a short SHA-256 key fingerprint (`XXXX XXXX XXXX XXXX`) to rule out a man-in-the-middle.
+- **History stays local.** Messages, rooms and keys live in IndexedDB, so reopening a room restores the conversation without the server storing anything.
+
+All cryptography uses the browser's built-in **Web Crypto API** — no third-party crypto library.
+
+## What the server enforces
+
+The relay is small (Express + Socket.io, all in memory), but it still has to resist abuse:
+
+- room IDs must be valid UUIDv4, and a room holds at most **2** people;
+- at most **5** join attempts and **60** messages per socket per minute;
+- payloads are capped at **64 KB**;
+- nothing — messages, keys or user data — is ever written to disk.
+
+## How I tested it
+
+102 automated tests across three levels:
+
+- **Crypto unit tests (Vitest, 27)** — key generation and import/export round-trips, ECDH symmetry (both sides derive the same key), unique IVs per message, and the failure cases that matter most: decryption must fail with the wrong key, a tampered ciphertext or a tampered IV.
+- **Storage tests (Vitest + fake-indexeddb, 26)** — saving and loading identity, rooms and messages; ordering; deleting a room removes only its own messages.
+- **Server tests (Vitest, 37)** — room ID validation and rate limiting as unit tests, then real Socket.io clients: key relay, message forwarding, no leaks between rooms, a third user rejected from a full room, the 6th join attempt blocked.
+- **End-to-end tests (Playwright, 12)** — two browser contexts create and join a room, exchange messages (including Unicode and emoji), see "Offline" when the other tab closes, rename and delete rooms, restore history on revisit, and a third user is turned away.
+
+## What I learned
+
+- **Test the failures, not just the happy path.** For a crypto app, "a tampered message is rejected" is a more important test than "a message is delivered".
+- **Two browser contexts are the natural unit for a chat e2e test.** Playwright made it straightforward to drive both users in one test and assert what each of them sees.
+- **The weakest point is the first key exchange.** Putting the public key in the invite link avoids trusting the server, but anyone who intercepts the link could impersonate a participant — which is why the fingerprint check exists. A next step would be prompting users to verify fingerprints before the first message.

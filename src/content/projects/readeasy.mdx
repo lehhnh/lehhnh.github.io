@@ -1,0 +1,49 @@
+---
+title: ReadEasy
+summary: A reading app for English learners — import any article, tap a word to see what it means in that exact sentence, save it, and review it later with spaced-repetition flashcards.
+category: fullstack
+tags: [Next.js, OpenAI API, Spaced repetition, Google OAuth]
+priority: 10
+featured: true
+repo: https://github.com/lehhnh/readeasy
+demo: https://readeasy-nu.vercel.app/
+cover: ../../assets/projects/readeasy.png
+coverAlt: ReadEasy reading view with a word lookup panel
+stack: [TypeScript, Next.js, React, Tailwind CSS, PostgreSQL, Docker]
+---
+
+## The problem
+
+Reading real English — news, blog posts, papers — is the fastest way to improve, but a dictionary lists every meaning of a word and the learner has to guess which one fits. The words you look up are also easy to forget a week later. ReadEasy turns reading into one loop:
+
+**Read → look up a word in context → save it → review it with flashcards.**
+
+## What it does
+
+- **Bring your own reading** — paste text or a URL. For URLs, the server downloads the page and keeps only the article using Mozilla Readability, then converts it to clean Markdown.
+- **Meaning in context** — select a word and get its Vietnamese meaning _as used in that sentence_, with IPA, part of speech and a short explanation. A built-in dictionary (imported into Postgres) answers instantly; the AI lookup is there when the context matters.
+- **Translate a passage** — select up to 500 characters to get a translation.
+- **Vocabulary list** — saved words keep the sentence they came from, so each card has a real example.
+- **Spaced-repetition review** — flashcards scheduled with the SM-2 algorithm: Again / Hard / Good / Easy decide when you see the card next.
+- **Progress** — a daily streak, words learned per day, and a count of cards due today.
+- **Accounts** — email/password or Google sign-in, plus a settings page to edit your profile, change the password or delete the account.
+
+## Under the hood
+
+- **Next.js App Router** with Server Actions for documents, words and reviews; route handlers for lookup, translation and Google OAuth.
+- **PostgreSQL + Drizzle ORM** — users, documents, words, reviews, review logs and the dictionary tables. Postgres runs locally in Docker.
+- **Structured AI output** — the OpenAI call (`gpt-4o-mini`) returns a Zod schema (meaning, phonetic, part of speech, explanation), so the UI always gets the fields it expects instead of free text.
+- **Sessions** — passwords hashed with bcrypt; a signed JWT (HS256) in an HTTP-only cookie.
+
+## Keeping it safe and affordable
+
+- **A daily AI quota per user**, reset at midnight Vietnam time. The check and the increment happen in a single SQL `UPDATE … WHERE`, so two requests at the same moment can't both slip past the limit.
+- **Safe URL import** — only `http`/`https`, private and local addresses (`127.x`, `10.x`, `192.168.x`, `169.254.x`…) are refused so the server can't be used to reach internal services (SSRF), and every fetch has a timeout.
+- **Input limits** on lookups and translations, and every API route checks the session first.
+
+## What I learned
+
+- **An LLM is a component, not the product.** Forcing a schema on the response and putting a cheap dictionary in front of it made the AI part predictable and kept the cost under control.
+- **Race conditions hide in "check, then update".** Writing the quota as one atomic query was simpler and safer than reading the count first.
+- **A feature that fetches URLs is an attack surface.** Thinking about SSRF early came straight from my security background.
+- **Next step:** add Vitest tests for the SM-2 scheduler and quota logic, and Playwright tests for the read → save → review flow.

@@ -1,0 +1,233 @@
+---
+import { Image } from 'astro:assets';
+import portrait from '../assets/portrait.jpeg';
+import { site, facts, now } from '../data/site';
+import { withBase } from '../utils/url';
+---
+
+<section id="about" class="container section about">
+  <div class="photo">
+    <div class="frame" aria-hidden="true"></div>
+    <Image src={portrait} alt={`Portrait of ${site.name}`} width={680} loading="lazy" />
+  </div>
+  <div class="text">
+    <h2 class="section-title">About <span class="grad">me</span></h2>
+    {site.about.map((p) => <p>{p}</p>)}
+
+    <dl class="facts">
+      {
+        facts.map((f) => (
+          <div>
+            <dt class="mono">{f.label}</dt>
+            <dd>
+              {f.chips ? (
+                <ul class="chips">
+                  {f.parts.map((x) => (
+                    <li>{x}</li>
+                  ))}
+                </ul>
+              ) : (
+                f.parts.map((x) => <span class="line">{x}</span>)
+              )}
+            </dd>
+          </div>
+        ))
+      }
+    </dl>
+
+    <div class="now">
+      <div class="now-head">
+        <h3 class="mono">// right now</h3>
+        {
+          now.openToWork && (
+            <span class="status">
+              <span class="dot" aria-hidden="true" />
+              Open to work
+            </span>
+          )
+        }
+      </div>
+      <dl class="now-grid">
+        {
+          now.items.map((n) => (
+            <div>
+              <dt>{n.label}</dt>
+              <dd>{n.text}</dd>
+            </div>
+          ))
+        }
+      </dl>
+    </div>
+
+    <div>
+      <a href={withBase(site.cv)} class="btn btn-primary" target="_blank" rel="noopener">View CV</a>
+    </div>
+  </div>
+</section>
+
+<style>
+  .about {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 56px;
+    align-items: center;
+  }
+  .photo {
+    flex: 1 1 280px;
+    min-width: 0;
+    max-width: 340px;
+    position: relative;
+  }
+  .frame {
+    position: absolute;
+    inset: 16px -16px -16px 16px;
+    border-radius: 24px;
+    border: 1px solid var(--accent);
+  }
+  .photo :global(img) {
+    position: relative;
+    display: block;
+    width: 100%;
+    aspect-ratio: 4 / 5;
+    object-fit: cover;
+    border-radius: 24px;
+  }
+  .text {
+    flex: 999 1 480px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+  }
+  .text > p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 18px;
+    line-height: 1.8;
+  }
+
+  /* Quick facts */
+  .facts {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 18px 0;
+    border-block: 1px solid var(--border);
+  }
+  .facts > div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 20px;
+    align-items: baseline;
+  }
+  .facts dt {
+    flex: 0 0 104px;
+    font-size: 13px;
+    color: var(--accent);
+  }
+  .facts dd {
+    margin: 0;
+    flex: 1 1 260px;
+    min-width: 0;
+    font-size: 16px;
+    font-weight: 500;
+    line-height: 1.6;
+    color: var(--text);
+  }
+  .line {
+    display: block;
+  }
+  .chips {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .chips li {
+    padding: 3px 12px;
+    border-radius: 999px;
+    background: var(--fact-chip-bg);
+    border: 1px solid var(--border-strong);
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  /* Right now */
+  .now {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 20px 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .now-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .now-head h3 {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--faint);
+  }
+  .status {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 12px;
+    border-radius: 999px;
+    background: var(--ok-bg);
+    color: var(--ok);
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: currentColor;
+    animation: pulse 2s infinite;
+  }
+  @keyframes pulse {
+    0% {
+      box-shadow: 0 0 0 0 currentColor;
+    }
+    70%,
+    100% {
+      box-shadow: 0 0 0 6px transparent;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .dot {
+      animation: none;
+    }
+  }
+  .now-grid {
+    margin: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+    gap: 16px;
+  }
+  .now-grid dt {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 4px;
+  }
+  .now-grid dd {
+    margin: 0;
+    font-size: 15px;
+    line-height: 1.55;
+    color: var(--text);
+  }
+</style>

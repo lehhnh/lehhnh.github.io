@@ -1,0 +1,491 @@
+---
+import { site, skills, categoryLabels } from '../data/site';
+import { getProjects, categoriesOf } from '../utils/projects';
+import { withBase } from '../utils/url';
+
+const projects = await getProjects();
+
+// Everything the terminal needs, serialised once at build time.
+const data = {
+  site: {
+    name: site.name,
+    email: site.email,
+    github: site.github.replace(/^https?:\/\//, ''),
+    linkedin: site.linkedin.replace(/^https?:\/\/(www\.)?/, ''),
+    cv: withBase(site.cv),
+    about: site.about,
+  },
+  skills: skills.map((g) => ({ group: g.group, items: g.items.map((i) => i.name) })),
+  projects: projects.map((p) => ({
+    slug: p.id,
+    areas: categoriesOf(p).map((c) => categoryLabels[c as keyof typeof categoryLabels].toLowerCase()),
+    href: p.data.caseStudy ? withBase(`projects/${p.id}/`) : (p.data.demo ?? p.data.repo ?? '#work'),
+  })),
+};
+
+const chips = ['help', 'projects', 'skills', 'test', 'encrypt hello', 'contact', 'sudo hire hanh'];
+---
+
+<div class="terminal mono" role="region" aria-label="Interactive terminal">
+  <div class="bar">
+    <span class="dots" aria-hidden="true"><span></span><span></span><span></span></span>
+    <span class="title">hanh@portfolio: ~</span>
+    <span class="spacer" aria-hidden="true"></span>
+  </div>
+  <div class="body" data-term-body>
+    <div class="output" data-term-output aria-live="polite">
+      <div class="t-muted">Welcome to hanh's portfolio shell.</div>
+    </div>
+    <form class="prompt-row" data-term-form>
+      <label for="term-input"><span class="t-prompt">hanh@portfolio</span><span class="t-muted">:~$&nbsp;</span></label>
+      <input
+        id="term-input"
+        data-term-input
+        type="text"
+        autocomplete="off"
+        autocapitalize="off"
+        spellcheck="false"
+        placeholder="type help"
+      />
+    </form>
+  </div>
+  <div class="chips">
+    {chips.map((c) => <button type="button" data-term-run={c}>{c}</button>)}
+  </div>
+  <script type="application/json" data-term-data set:html={JSON.stringify(data).replace(/</g, '\\u003c')} />
+</div>
+
+<script>
+  type Line = { text: string; cls?: string; link?: { href: string; text: string } };
+  type Data = {
+    site: { name: string; email: string; github: string; linkedin: string; cv: string; about: string[] };
+    skills: { group: string; items: string[] }[];
+    projects: { slug: string; areas: string[]; href: string }[];
+  };
+
+  const root = document.querySelector<HTMLElement>('.terminal');
+  if (root) init(root);
+
+  function init(root: HTMLElement) {
+    const data: Data = JSON.parse(root.querySelector('[data-term-data]')!.textContent || '{}');
+    const body = root.querySelector<HTMLElement>('[data-term-body]')!;
+    const output = root.querySelector<HTMLElement>('[data-term-output]')!;
+    const form = root.querySelector<HTMLFormElement>('[data-term-form]')!;
+    const input = root.querySelector<HTMLInputElement>('[data-term-input]')!;
+
+    const COMMANDS = ['help', 'whoami', 'about', 'skills', 'projects', 'ls', 'test', 'encrypt', 'decrypt', 'contact', 'resume', 'sudo', 'echo', 'date', 'clear'];
+    const history: string[] = [];
+    let hpos = 0;
+    let last: { key: CryptoKey; iv: Uint8Array; ct: Uint8Array } | null = null;
+    let introDone = false;
+    let introTimer: number | undefined;
+
+    const L = (text: string, cls?: string, link?: Line['link']): Line => ({ text, cls, link });
+    const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+
+    function print(lines: Line[]) {
+      for (const line of lines) {
+        const div = document.createElement('div');
+        if (line.cls) div.className = line.cls;
+        div.textContent = line.text;
+        if (line.link) {
+          const a = document.createElement('a');
+          a.href = line.link.href;
+          a.textContent = line.link.text;
+          if (/^https?:/.test(line.link.href)) {
+            a.target = '_blank';
+            a.rel = 'noopener';
+          }
+          div.append(' ', a);
+        }
+        output.append(div);
+      }
+      while (output.childElementCount > 200) output.firstElementChild?.remove();
+      body.scrollTop = body.scrollHeight;
+    }
+
+    function printCommand(cmd: string) {
+      const div = document.createElement('div');
+      div.innerHTML = '<span class="t-prompt">hanh@portfolio</span><span class="t-muted">:~$ </span>';
+      div.append(cmd);
+      output.append(div);
+    }
+
+    function stopIntro() {
+      if (introDone) return;
+      introDone = true;
+      clearTimeout(introTimer);
+      input.value = '';
+    }
+
+    async function run(raw: string, fromIntro = false) {
+      printCommand(raw);
+      const v = raw.trim();
+      if (!v) return print([]);
+      if (!fromIntro) history.push(v);
+      hpos = history.length;
+      const name = v.split(/\s+/)[0].toLowerCase();
+      const arg = v.slice(name.length).trim();
+      const s = data.site;
+
+      switch (name) {
+        case 'clear':
+          output.replaceChildren();
+          return;
+        case 'help':
+          return print([
+            L('available commands:', 't-muted'),
+            L('  whoami          who is hanh'),
+            L('  about           a short bio'),
+            L('  skills          languages & tools'),
+            L('  projects        selected work'),
+            L('  test            run a live crypto test suite'),
+            L('  encrypt <msg>   AES-256-GCM, in your browser'),
+            L('  decrypt         reverse the last encryption'),
+            L('  contact         ways to reach me'),
+            L('  resume          download my CV'),
+            L('  clear           clear the screen'),
+            L('tip: ↑/↓ for history, Tab to complete', 't-muted'),
+          ]);
+        case 'whoami':
+          return print([L(`${s.name} — software engineer`, 't-cyan'), L('full-stack development · cybersecurity · software testing')]);
+        case 'about':
+          return print(s.about.map((t) => L(t)));
+        case 'skills':
+          return print(data.skills.map((g) => L(`${g.group.toLowerCase().padEnd(14)}${g.items.join(' · ')}`)));
+        case 'projects':
+        case 'ls':
+          return print([
+            L(`${data.projects.length} projects found`, 't-muted'),
+            ...data.projects.map((p, i) =>
+              L(`${String(i + 1).padStart(2, '0')}  ${p.slug.padEnd(14)}${p.areas.join(' · ')}`, undefined, { href: p.href, text: 'open →' }),
+            ),
+          ]);
+        case 'test':
+          return runTests();
+        case 'encrypt':
+          if (!arg) return print([L('usage: encrypt <message>', 't-pink')]);
+          return encrypt(arg);
+        case 'decrypt':
+          return decrypt();
+        case 'contact':
+          return print([L(`email     ${s.email}`), L(`github    ${s.github}`), L(`linkedin  ${s.linkedin}`)]);
+        case 'resume':
+        case 'cv':
+          return print([L('CV-HanhLe.pdf', undefined, { href: s.cv, text: 'download ↓' })]);
+        case 'sudo':
+          return print(
+            arg.toLowerCase() === 'hire hanh'
+              ? [L('[sudo] access granted ✓', 't-cyan'), L(`Great choice! Let's talk: ${s.email}`)]
+              : [L('hanh is not in the sudoers file. This incident will be reported.', 't-pink')],
+          );
+        case 'echo':
+          return print([L(arg)]);
+        case 'date':
+          return print([L(new Date().toString())]);
+        default:
+          return print([L(`command not found: ${name}. Type 'help' for a list.`, 't-pink')]);
+      }
+    }
+
+    const enc = new TextEncoder();
+    const dec = new TextDecoder();
+    const newIv = () => crypto.getRandomValues(new Uint8Array(12));
+    const genKey = (extractable = false) =>
+      crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, extractable, ['encrypt', 'decrypt']);
+    const seal = async (key: CryptoKey, iv: Uint8Array, msg: string) =>
+      new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, enc.encode(msg)));
+    const open = (key: CryptoKey, iv: Uint8Array, ct: Uint8Array) => crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ct);
+
+    async function encrypt(msg: string) {
+      if (!window.crypto?.subtle) return print([L('Web Crypto is not available in this browser.', 't-pink')]);
+      const key = await genKey();
+      const iv = newIv();
+      const ct = await seal(key, iv, msg);
+      last = { key, iv, ct };
+      const h = hex(ct);
+      print([
+        L('algorithm   AES-256-GCM', 't-muted'),
+        L(`iv          ${hex(iv)}`, 't-muted'),
+        L(`ciphertext  ${h.length > 56 ? h.slice(0, 56) + '…' : h}`, 't-cyan'),
+        L("run 'decrypt' to reverse it — the key never leaves your browser.", 't-violet'),
+      ]);
+    }
+
+    async function decrypt() {
+      if (!last) return print([L('nothing to decrypt yet — try: encrypt hello', 't-pink')]);
+      try {
+        const pt = await open(last.key, last.iv, last.ct);
+        print([L(`plaintext   ${dec.decode(pt)}`, 't-cyan'), L('integrity verified ✓ (GCM auth tag)', 't-muted')]);
+      } catch {
+        print([L('decryption failed.', 't-pink')]);
+      }
+    }
+
+    // A tiny, real test suite that runs in the visitor's browser.
+    async function runTests() {
+      if (!window.crypto?.subtle) return print([L('Web Crypto is not available in this browser.', 't-pink')]);
+      const assert = (cond: boolean, msg: string) => {
+        if (!cond) throw new Error(msg);
+      };
+      const rejects = async (p: Promise<unknown>) => {
+        let threw = false;
+        try {
+          await p;
+        } catch {
+          threw = true;
+        }
+        assert(threw, 'expected decryption to fail');
+      };
+      const tests: [string, () => Promise<void>][] = [
+        ['encrypts and decrypts round-trip', async () => {
+          const k = await genKey(); const iv = newIv();
+          const ct = await seal(k, iv, 'hello');
+          assert(dec.decode(await open(k, iv, ct)) === 'hello', 'plaintext mismatch');
+        }],
+        ['rejects tampered ciphertext', async () => {
+          const k = await genKey(); const iv = newIv();
+          const ct = await seal(k, iv, 'hello');
+          ct[0] ^= 1;
+          await rejects(open(k, iv, ct));
+        }],
+        ['rejects the wrong key', async () => {
+          const iv = newIv();
+          const ct = await seal(await genKey(), iv, 'hello');
+          await rejects(open(await genKey(), iv, ct));
+        }],
+        ['uses a fresh IV for every message', async () => {
+          const k = await genKey();
+          const a = await seal(k, newIv(), 'same');
+          const b = await seal(k, newIv(), 'same');
+          assert(hex(a) !== hex(b), 'identical ciphertext');
+        }],
+      ];
+      const t0 = performance.now();
+      const out: Line[] = [L(' RUN  crypto.test.ts — live in your browser', 't-muted')];
+      let passed = 0;
+      for (const [name, fn] of tests) {
+        try {
+          await fn();
+          passed++;
+          out.push(L(`   ✓ ${name}`));
+        } catch (err) {
+          out.push(L(`   ✗ ${name} — ${(err as Error).message}`, 't-pink'));
+        }
+      }
+      const ms = Math.max(1, Math.round(performance.now() - t0));
+      out.push(L(''), L(` Tests  ${passed} passed (${tests.length})  ·  ${ms}ms`, passed === tests.length ? 't-cyan' : 't-pink'));
+      print(out);
+    }
+
+    // Auto-type a couple of commands on load, then hand over to the visitor.
+    function intro(cmds: string[]) {
+      if (introDone) return;
+      if (!cmds.length) {
+        introDone = true;
+        print([L(''), L("Type 'help' to explore, or tap a command below.", 't-violet')]);
+        return;
+      }
+      const cmd = cmds[0];
+      let k = 0;
+      const typeChar = () => {
+        if (introDone) return;
+        if (k <= cmd.length) {
+          input.value = cmd.slice(0, k++);
+          introTimer = window.setTimeout(typeChar, 75);
+        } else {
+          input.value = '';
+          run(cmd, true);
+          introTimer = window.setTimeout(() => intro(cmds.slice(1)), 700);
+        }
+      };
+      typeChar();
+    }
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      stopIntro();
+      const v = input.value;
+      input.value = '';
+      run(v);
+    });
+
+    input.addEventListener('input', stopIntro);
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        stopIntro();
+        if (hpos > 0) input.value = history[--hpos] ?? '';
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        if (hpos < history.length) input.value = history[++hpos] ?? '';
+      } else if (e.key === 'Tab') {
+        const v = input.value.trim();
+        const match = v ? COMMANDS.filter((c) => c.startsWith(v)) : [];
+        if (match.length === 1) {
+          e.preventDefault();
+          input.value = match[0] + ' ';
+        }
+      }
+    });
+
+    // Clicking empty space in the terminal focuses the prompt (without stealing text selection).
+    body.addEventListener('click', (e) => {
+      if ((e.target as HTMLElement).closest('a')) return;
+      if (window.getSelection()?.toString()) return;
+      input.focus({ preventScroll: true });
+    });
+
+    root.querySelectorAll<HTMLButtonElement>('[data-term-run]').forEach((btn) =>
+      btn.addEventListener('click', () => {
+        stopIntro();
+        run(btn.dataset.termRun ?? '');
+      }),
+    );
+
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduce) {
+      introDone = true;
+      run('whoami', true);
+      print([L(''), L("Type 'help' to explore, or tap a command below.", 't-violet')]);
+    } else {
+      introTimer = window.setTimeout(() => intro(['whoami', 'ls']), 2100);
+    }
+  }
+</script>
+
+<style>
+  .terminal {
+    flex: 1.5 1 560px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--term-bg);
+    border: 1px solid var(--border-strong);
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: var(--term-shadow);
+    font-size: 14px;
+    line-height: 1.7;
+  }
+  .bar {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 12px 16px;
+    background: var(--term-head);
+    border-bottom: 1px solid var(--term-line);
+  }
+  .dots {
+    display: flex;
+    gap: 7px;
+  }
+  .dots span {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--term-dot-1);
+  }
+  .dots span:nth-child(2) {
+    background: var(--term-dot-2);
+  }
+  .dots span:nth-child(3) {
+    background: var(--term-dot-3);
+  }
+  .title {
+    flex-grow: 1;
+    text-align: center;
+    font-size: 12px;
+    color: var(--faint);
+  }
+  .spacer {
+    width: 50px;
+  }
+  .body {
+    height: 400px;
+    overflow-y: auto;
+    padding: 16px 18px;
+    color: var(--text-2);
+    cursor: text;
+    scrollbar-width: thin;
+    scrollbar-color: var(--scroll) transparent;
+  }
+  .body:hover {
+    scrollbar-color: var(--scroll-hover) transparent;
+  }
+  .body::-webkit-scrollbar {
+    width: 8px;
+  }
+  .body::-webkit-scrollbar-thumb {
+    background: var(--scroll);
+    border-radius: 999px;
+    border: 2px solid var(--term-bg);
+  }
+  .body:hover::-webkit-scrollbar-thumb {
+    background: var(--scroll-hover);
+  }
+  .output :global(div) {
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .output :global(a) {
+    color: var(--term-cyan);
+  }
+  .prompt-row {
+    display: flex;
+    align-items: center;
+    margin: 0;
+  }
+  label {
+    white-space: nowrap;
+  }
+  input {
+    flex-grow: 1;
+    min-width: 0;
+    height: 24px;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    outline: none;
+    color: var(--text);
+    font: inherit;
+    caret-color: var(--term-prompt);
+  }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 12px 16px 16px;
+    border-top: 1px solid var(--term-line);
+    background: var(--term-foot);
+  }
+  .chips button {
+    min-height: 34px;
+    padding: 0 12px;
+    background: var(--chip-bg);
+    border: 1px solid var(--border-strong);
+    border-radius: 999px;
+    color: var(--chip-fg);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .chips button:hover {
+    border-color: var(--term-prompt);
+  }
+  .terminal :global(.t-prompt) {
+    color: var(--term-prompt);
+  }
+  .terminal :global(.t-muted) {
+    color: var(--faint);
+  }
+  .terminal :global(.t-cyan) {
+    color: var(--term-cyan);
+  }
+  .terminal :global(.t-pink) {
+    color: var(--term-pink);
+  }
+  .terminal :global(.t-violet) {
+    color: var(--term-violet);
+  }
+</style>

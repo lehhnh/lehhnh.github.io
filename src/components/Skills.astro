@@ -1,0 +1,296 @@
+---
+import { skills, type Skill } from '../data/site';
+import { getProjects, skillsOf } from '../utils/projects';
+import { withBase } from '../utils/url';
+
+const projects = await getProjects();
+const count = (name: string) => projects.filter((p) => skillsOf(p).includes(name)).length;
+
+const featured = skills.find((g) => g.featured);
+const rest = skills.filter((g) => g !== featured);
+
+const all = skills.flatMap((g) => g.items);
+const rows = [all, [...all].reverse()];
+const logo = (s: Skill) => withBase(`logos/${s.logo}`);
+---
+
+<section id="skills" class="container section">
+  <div class="head">
+    <h2 class="section-title">Skills &amp; <span class="grad">tools</span></h2>
+    <p>Click a tool to see the projects that use it.</p>
+  </div>
+
+  <div class="marquee" aria-hidden="true">
+    {
+      rows.map((row, r) => (
+        <div class="mq">
+          <div class:list={['mq-track', { 'mq-rev': r === 1 }]}>
+            {[...row, ...row].map((s) => (
+              <span class:list={['pill', { inv: s.invertOnDark }]}>
+                <img src={logo(s)} alt="" width="22" height="22" loading="lazy" />
+                {s.name}
+              </span>
+            ))}
+          </div>
+        </div>
+      ))
+    }
+  </div>
+
+  <div class="bento">
+    {
+      [featured, ...rest].filter(Boolean).map((g) => (
+        <div class:list={['tile', { feat: g === featured }]}>
+          {g === featured ? (
+            <>
+              <div class="feat-head">
+                <h3>{g!.group}</h3>
+                {g!.tag && <span class="feat-tag mono">{g!.tag}</span>}
+              </div>
+              {g!.blurb && <p class="blurb">{g!.blurb}</p>}
+            </>
+          ) : (
+            <h3 class="label">{g!.group}</h3>
+          )}
+          <ul>
+            {g!.items.map((s) => {
+              const n = count(s.name);
+              const body = (
+                <>
+                  <img src={logo(s)} alt="" width="30" height="30" loading="lazy" />
+                  <span>{s.name}</span>
+                </>
+              );
+              return (
+                <li>
+                  {n > 0 ? (
+                    <button type="button" class:list={['sk', { inv: s.invertOnDark }]} data-skill={s.name}>
+                      {body}
+                      <span class="sk-n mono">
+                        {n} {n === 1 ? 'project' : 'projects'} →
+                      </span>
+                    </button>
+                  ) : (
+                    <div class:list={['sk', { inv: s.invertOnDark }]}>{body}</div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))
+    }
+  </div>
+</section>
+
+<style>
+  .head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 32px;
+  }
+  .head p {
+    margin: 0;
+    font-size: 15px;
+    color: var(--muted);
+  }
+
+  /* Marquee */
+  .marquee {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin: 0 -24px 40px;
+  }
+  .mq {
+    overflow: hidden;
+    mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
+  }
+  .mq-track {
+    display: flex;
+    width: max-content;
+    animation: mq 48s linear infinite;
+  }
+  .mq-rev {
+    animation-direction: reverse;
+    animation-duration: 60s;
+  }
+  .mq:hover .mq-track {
+    animation-play-state: paused;
+  }
+  @keyframes mq {
+    to {
+      transform: translateX(-50%);
+    }
+  }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    margin-right: 12px;
+    height: 48px;
+    padding: 0 18px;
+    border-radius: 999px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    font-size: 15px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .pill img {
+    width: 22px;
+    height: 22px;
+  }
+
+  /* Bento */
+  .bento {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 16px;
+  }
+  .tile {
+    grid-column: span 2;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .tile.feat {
+    grid-column: 1 / 3;
+    grid-row: 1 / 3;
+    padding: 28px;
+    gap: 18px;
+    background: var(--feat-bg);
+    border-color: var(--feat-border);
+  }
+  .label {
+    margin: 0 0 4px;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+  .feat-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .feat-head h3 {
+    margin: 0;
+    font-size: 24px;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+  }
+  .feat-tag {
+    font-size: 12px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--feat-border);
+    color: var(--accent);
+  }
+  .blurb {
+    margin: 0;
+    font-size: 15px;
+    line-height: 1.6;
+    color: var(--muted);
+  }
+  ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .sk {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    padding: 9px 10px;
+    border-radius: 12px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    font-size: 16px;
+    font-weight: 600;
+    text-align: left;
+  }
+  button.sk {
+    cursor: pointer;
+  }
+  button.sk:hover,
+  button.sk:focus-visible {
+    background: var(--sk-hover);
+    border-color: var(--border-strong);
+  }
+  .sk img {
+    width: 30px;
+    height: 30px;
+    flex-shrink: 0;
+    filter: grayscale(1);
+    opacity: 0.75;
+    transition:
+      filter 0.25s,
+      opacity 0.25s;
+  }
+  .tile:hover .sk img,
+  .feat .sk img {
+    filter: none;
+    opacity: 1;
+  }
+  .feat .sk {
+    font-size: 19px;
+    padding: 12px;
+  }
+  .feat .sk img {
+    width: 44px;
+    height: 44px;
+  }
+  .sk-n {
+    margin-left: auto;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--accent);
+    white-space: nowrap;
+  }
+
+  /* Black logos (Express, Flask) on the dark theme */
+  :global(:root[data-theme='dark']) .inv img,
+  :global(:root[data-theme='dark']) .tile:hover .inv img {
+    filter: invert(1);
+    opacity: 0.9;
+  }
+
+  @media (max-width: 900px) {
+    .bento {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .tile {
+      grid-column: span 1;
+    }
+    .tile.feat {
+      grid-column: 1 / -1;
+      grid-row: auto;
+    }
+  }
+  @media (max-width: 560px) {
+    .bento {
+      grid-template-columns: 1fr;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .mq-track {
+      animation: none;
+    }
+  }
+</style>

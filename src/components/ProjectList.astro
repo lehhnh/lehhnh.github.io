@@ -1,0 +1,281 @@
+---
+import { getProjects, categoriesOf, primaryLink, skillsOf } from '../utils/projects';
+import { categoryLabels } from '../data/site';
+import { CATEGORIES } from '../content.config';
+import { site } from '../data/site';
+
+const projects = await getProjects();
+
+// Only show filter buttons for areas that actually have projects.
+const filters = [
+  { id: 'all', label: 'All', count: projects.length },
+  ...CATEGORIES.map((id) => ({
+    id,
+    label: categoryLabels[id],
+    count: projects.filter((p) => categoriesOf(p).includes(id)).length,
+  })),
+].filter((f) => f.count > 0);
+---
+
+<section id="work" class="container section">
+  <div class="head">
+    <h2 class="section-title">Selected <span class="grad">projects</span></h2>
+    <a class="more" href={site.github} target="_blank" rel="noopener">More on GitHub →</a>
+  </div>
+
+  <div class="filters" role="group" aria-label="Filter projects">
+    {
+      filters.length > 2 &&
+        filters.map((f, i) => (
+          <button type="button" data-filter={f.id} aria-pressed={i === 0 ? 'true' : 'false'}>
+            {f.label}
+            <span class="count mono">{f.count}</span>
+          </button>
+        ))
+    }
+    <!-- Shown when a skill in the Skills section is clicked; clicking it clears the filter. -->
+    <button type="button" data-skill-chip aria-pressed="true" aria-label="Clear skill filter" hidden>
+      <span data-skill-label></span>
+      <span class="count mono" data-skill-count></span>
+      <span aria-hidden="true">×</span>
+    </button>
+  </div>
+
+  <ol class="list" data-project-list>
+    {
+      projects.map((p, i) => {
+        const main = primaryLink(p);
+        const cats = categoriesOf(p);
+        return (
+          <li class="project" data-cats={cats.join(' ')} data-skills={skillsOf(p).join('|')}>
+            <span class="num mono" data-num>
+              {String(i + 1).padStart(2, '0')}
+            </span>
+            <div class="info">
+              <div class="title-row">
+                <h3>{p.data.title}</h3>
+                {cats.map((c) => (
+                  <span class={`badge badge-${c}`}>{categoryLabels[c as keyof typeof categoryLabels]}</span>
+                ))}
+              </div>
+              <p>{p.data.summary}</p>
+              {p.data.tags.length > 0 && (
+                <ul class="tags mono" aria-label="Tech">
+                  {p.data.tags.map((t) => (
+                    <li>{t}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            <div class="links">
+              {main && (
+                <a class="primary" href={main.href} {...(main.external ? { target: '_blank', rel: 'noopener' } : {})}>
+                  {main.text}
+                  <span class="sr-only">: {p.data.title}</span>
+                </a>
+              )}
+              {p.data.demo && main?.href !== p.data.demo && (
+                <a href={p.data.demo} target="_blank" rel="noopener">
+                  Live demo ↗<span class="sr-only">: {p.data.title}</span>
+                </a>
+              )}
+              {p.data.repo && main?.href !== p.data.repo && (
+                <a href={p.data.repo} target="_blank" rel="noopener">
+                  Source code<span class="sr-only">: {p.data.title}</span>
+                </a>
+              )}
+            </div>
+          </li>
+        );
+      })
+    }
+  </ol>
+</section>
+
+<script>
+  const buttons = document.querySelectorAll<HTMLButtonElement>('[data-filter]');
+  const items = document.querySelectorAll<HTMLElement>('[data-project-list] > li');
+  const chip = document.querySelector<HTMLButtonElement>('[data-skill-chip]')!;
+  const work = document.getElementById('work');
+
+  // filter: 'all' | a category id | 'skill:<Name>'
+  function apply(filter: string) {
+    const skill = filter.startsWith('skill:') ? filter.slice(6) : null;
+    let n = 0;
+    items.forEach((item) => {
+      const show = skill
+        ? (item.dataset.skills ?? '').split('|').includes(skill)
+        : filter === 'all' || (item.dataset.cats ?? '').split(' ').includes(filter);
+      item.hidden = !show;
+      if (show) item.querySelector('[data-num]')!.textContent = String(++n).padStart(2, '0');
+    });
+    buttons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.filter === filter)));
+    chip.hidden = !skill;
+    if (skill) {
+      chip.querySelector('[data-skill-label]')!.textContent = `Using ${skill}`;
+      chip.querySelector('[data-skill-count]')!.textContent = String(n);
+    }
+  }
+
+  buttons.forEach((b) => b.addEventListener('click', () => apply(b.dataset.filter ?? 'all')));
+  chip.addEventListener('click', () => apply('all'));
+
+  // Skill buttons live in the Skills section.
+  document.querySelectorAll<HTMLButtonElement>('[data-skill]').forEach((b) =>
+    b.addEventListener('click', () => {
+      apply(`skill:${b.dataset.skill}`);
+      const smooth = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+      work?.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' });
+    }),
+  );
+</script>
+
+<style>
+  .head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 24px;
+  }
+  .more {
+    font-size: 15px;
+    color: var(--muted);
+    text-decoration: none;
+    padding: 12px 0;
+  }
+  .filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+  .filters button {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 18px;
+    border-radius: 999px;
+    border: 1px solid var(--border-strong);
+    background: transparent;
+    color: var(--text-2);
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .filters button:hover {
+    border-color: var(--accent);
+  }
+  .filters button[aria-pressed='true'] {
+    background: var(--filter-on-bg);
+    border-color: var(--filter-on-bg);
+    color: var(--filter-on-fg);
+  }
+  .count {
+    font-size: 12px;
+    font-weight: 500;
+    opacity: 0.8;
+  }
+  .list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .project {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 20px 40px;
+    padding: 40px 0;
+    border-top: 1px solid var(--border);
+  }
+  .num {
+    flex: 0 0 64px;
+    font-size: 15px;
+    color: var(--accent);
+    padding-top: 10px;
+  }
+  .info {
+    flex: 999 1 420px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .title-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 14px;
+  }
+  h3 {
+    margin: 0;
+    font-size: 30px;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+  }
+  .badge {
+    padding: 4px 11px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+  }
+  .badge-fullstack {
+    background: var(--badge-fullstack-bg);
+    color: var(--badge-fullstack-fg);
+  }
+  .badge-testing {
+    background: var(--badge-testing-bg);
+    color: var(--badge-testing-fg);
+  }
+  .badge-security {
+    background: var(--badge-security-bg);
+    color: var(--badge-security-fg);
+  }
+  .info p {
+    margin: 0;
+    color: var(--muted);
+    line-height: 1.75;
+    font-size: 17px;
+    max-width: 600px;
+  }
+  .tags {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .tags li {
+    padding: 5px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--tag-border);
+    color: var(--text-2);
+    font-size: 12px;
+  }
+  .links {
+    flex: 1 1 200px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    font-size: 15px;
+    font-weight: 600;
+  }
+  .links a {
+    color: var(--muted);
+    text-decoration: none;
+    padding: 10px 0;
+  }
+  .links a.primary {
+    color: var(--accent);
+  }
+  .links a:hover {
+    color: var(--accent-hover);
+  }
+</style>

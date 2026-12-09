@@ -1,0 +1,249 @@
+---
+import { render } from 'astro:content';
+import { Image } from 'astro:assets';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { getProjects, categoriesOf } from '../../utils/projects';
+import { categoryLabels, site } from '../../data/site';
+import { withBase } from '../../utils/url';
+
+export async function getStaticPaths() {
+  const projects = (await getProjects()).filter((p) => p.data.caseStudy);
+  return projects.map((project, i) => ({
+    params: { slug: project.id },
+    props: { project, next: projects[(i + 1) % projects.length] },
+  }));
+}
+
+const { project, next } = Astro.props;
+const { Content } = await render(project);
+const d = project.data;
+const meta = [
+  d.role && { label: 'role', value: d.role },
+  d.year && { label: 'year', value: d.year },
+  d.stack.length > 0 && { label: 'stack', value: d.stack.join(' · ') },
+].filter(Boolean) as { label: string; value: string }[];
+---
+
+<BaseLayout title={`${d.title} — ${site.name}`} description={d.summary}>
+  <article class="case">
+    <header class="intro">
+      <p class="crumb mono">
+        <a href={withBase('#work')}>projects</a> / <span>{project.id}</span>
+      </p>
+      <h1><span class="grad">{d.title}</span></h1>
+      <div class="badges">
+        {categoriesOf(project).map((c) => <span class={`badge badge-${c}`}>{categoryLabels[c as keyof typeof categoryLabels]}</span>)}
+      </div>
+      <p class="summary">{d.summary}</p>
+      <dl class="meta">
+        {
+          meta.map((m) => (
+            <div>
+              <dt class="mono">{m.label}</dt>
+              <dd>{m.value}</dd>
+            </div>
+          ))
+        }
+        <div>
+          <dt class="mono">links</dt>
+          <dd class="links">
+            {d.demo && <a href={d.demo} target="_blank" rel="noopener">Live demo ↗</a>}
+            {d.repo && <a href={d.repo} target="_blank" rel="noopener">Source ↗</a>}
+          </dd>
+        </div>
+      </dl>
+    </header>
+
+    {
+      d.cover && (
+        <div class="cover">
+          <Image src={d.cover} alt={d.coverAlt ?? ''} width={1200} />
+        </div>
+      )
+    }
+
+    <div class="prose">
+      <Content />
+    </div>
+
+    <nav class="next" aria-label="More projects">
+      <a href={withBase('#work')}>
+        <span class="mono">← all projects</span>
+        <strong>Back to work</strong>
+      </a>
+      {
+        next && next.id !== project.id && (
+          <a href={withBase(`projects/${next.id}/`)} class="right">
+            <span class="mono">next project →</span>
+            <strong>{next.data.title}</strong>
+          </a>
+        )
+      }
+    </nav>
+  </article>
+</BaseLayout>
+
+<style>
+  .case {
+    max-width: 880px;
+    margin: 0 auto;
+    padding: 88px 24px 120px;
+  }
+  .intro {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+  .crumb {
+    margin: 0;
+    font-size: 14px;
+    color: var(--faint);
+  }
+  .crumb a {
+    color: var(--faint);
+  }
+  .crumb span {
+    color: var(--accent);
+  }
+  h1 {
+    margin: 0;
+    font-size: clamp(44px, 8vw, 64px);
+    line-height: 1.05;
+    letter-spacing: -0.035em;
+    font-weight: 800;
+  }
+  .badges {
+    display: flex;
+    gap: 8px;
+  }
+  .badge {
+    padding: 4px 11px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+  }
+  .badge-fullstack {
+    background: var(--badge-fullstack-bg);
+    color: var(--badge-fullstack-fg);
+  }
+  .badge-testing {
+    background: var(--badge-testing-bg);
+    color: var(--badge-testing-fg);
+  }
+  .badge-security {
+    background: var(--badge-security-bg);
+    color: var(--badge-security-fg);
+  }
+  .summary {
+    margin: 0;
+    font-size: 21px;
+    line-height: 1.6;
+    color: var(--muted);
+  }
+  .meta {
+    margin: 12px 0 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 24px;
+    padding: 24px 0;
+    border-block: 1px solid var(--border);
+  }
+  dt {
+    font-size: 12px;
+    color: var(--faint);
+    margin-bottom: 6px;
+  }
+  dd {
+    margin: 0;
+    font-weight: 600;
+  }
+  .links {
+    display: flex;
+    gap: 16px;
+  }
+  .links a {
+    text-decoration: none;
+  }
+  .cover {
+    margin-top: 48px;
+  }
+  .cover :global(img) {
+    display: block;
+    width: 100%;
+    height: auto;
+    max-height: 480px;
+    object-fit: cover;
+    border-radius: 16px;
+    border: 1px solid var(--border);
+  }
+  .prose {
+    margin-top: 56px;
+    font-size: 18px;
+    line-height: 1.8;
+    color: var(--text-2);
+  }
+  .prose :global(h2) {
+    margin: 56px 0 16px;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--accent);
+    counter-increment: section;
+  }
+  .prose :global(h2)::before {
+    content: counter(section, decimal-leading-zero) '. ';
+  }
+  .prose {
+    counter-reset: section;
+  }
+  .prose :global(h2:first-child) {
+    margin-top: 0;
+  }
+  .prose :global(p),
+  .prose :global(ul) {
+    margin: 0 0 16px;
+  }
+  .prose :global(li) {
+    margin-bottom: 8px;
+  }
+  .prose :global(pre) {
+    padding: 20px 22px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    overflow-x: auto;
+    font-size: 14px;
+  }
+  .prose :global(code) {
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+  }
+  .next {
+    margin-top: 80px;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+    gap: 20px;
+  }
+  .next a {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 28px;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    text-decoration: none;
+    color: var(--text);
+  }
+  .next a:hover {
+    border-color: var(--accent);
+  }
+  .next span {
+    font-size: 13px;
+    color: var(--faint);
+  }
+  .next strong {
+    font-size: 22px;
+  }
+  .next .right {
+    text-align: right;
+    align-items: flex-end;
+  }
+</style>

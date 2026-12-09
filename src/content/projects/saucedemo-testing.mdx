@@ -1,0 +1,54 @@
+---
+title: SauceDemo Testing
+summary: A full test cycle for a demo e-commerce site — test plan, 95 test cases, 18 bug reports with evidence, and 50 automated Playwright tests running in GitHub Actions.
+category: testing
+tags: [Playwright, TypeScript, Manual testing, Page Object Model, CI]
+priority: 20
+repo: https://github.com/lehhnh/saucedemo-testing
+stack: [TypeScript, Playwright]
+role: Solo tester
+year: '2026'
+---
+
+## The goal
+
+[SauceDemo](https://www.saucedemo.com) is a practice shop with login, a product list, cart and checkout. It has no written specification, and five of its six test accounts are built with hidden defects. I treated it like a real release: plan the testing, design the cases, run them, report what breaks, then automate the most important checks.
+
+## Approach
+
+1. **Test plan** — scope, approach, entry/exit criteria and risks. Because there is no specification, I derived **14 requirements** from the app's behaviour and used `standard_user` as the reference for expected results.
+2. **Test design** — **39 scenarios** traced to those requirements, then **95 test cases** across Login, Inventory, Product Detail, Cart, Checkout, Menu & Session, all six user accounts, and non-functional checks (accessibility, performance, Lighthouse).
+3. **Execution** — run in Chrome on desktop and a mobile viewport, with screenshots, videos and DevTools performance traces as evidence.
+4. **Bug reporting** — every defect has an ID, severity, priority, steps to reproduce, expected vs actual result and evidence.
+5. **Test summary report** — results by module, priority and account, exit criteria and recommendations.
+
+## Results
+
+- **95 / 95** test cases executed — **79 passed, 16 failed** (83.2%).
+- **18 defects**: 2 Critical, 6 High, 7 Medium, 3 Low.
+- **14 / 14** requirements covered; 6 of 6 exit criteria met.
+
+Some of the findings:
+
+- **Checkout cannot be completed** with `problem_user` (the last name overwrites the first name) and `error_user` — the two Critical bugs.
+- **The cart icon can't be reached with the keyboard**, so a keyboard-only user can't buy anything — even with the normal account. I found it by logging the focus order with a small console script.
+- `visual_user` shows **different prices** on the product page than in the cart and at checkout.
+- `performance_glitch_user` takes about **5 s to log in**, measured with Chrome DevTools traces.
+
+## Automation
+
+The high-priority test cases are automated with **Playwright + TypeScript** using the **Page Object Model**:
+
+- one page object per screen (Login, Inventory, Product Detail, Cart, Checkout, plus a shared Header);
+- custom fixtures for page objects and an already-logged-in session, and shared test data;
+- each test is named after the manual case it automates, e.g. `TC-CHK-01`, so results trace back to the test plan;
+- **GitHub Actions** runs a type check and the full suite on every push and pull request, and uploads the HTML report; failures keep a screenshot, video and trace.
+
+The automated suite paid off right away: an exact-text assertion caught an item total displayed as **$103.96000000000001** — a floating-point bug I had missed by eye (BUG-018).
+
+## What I learned
+
+- **Without a spec, write down your oracle.** Choosing `standard_user` as the reference and deriving requirements first made every pass/fail decision defensible.
+- **Automation sees what people skim.** Comparing the full value, not just the first digits, found a bug manual testing didn't.
+- **Accessibility needs a keyboard, not just a score.** Lighthouse passed while keyboard-only checkout was impossible.
+- **Evidence makes a bug report convincing.** Short videos made interaction bugs obvious to anyone reading the report.

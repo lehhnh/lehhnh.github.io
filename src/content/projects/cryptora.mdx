@@ -1,0 +1,48 @@
+---
+title: Cryptora
+summary: A Flask web app for secure file encryption, digital signatures, RSA key management and two-factor authentication.
+category: fullstack
+also: [security]
+tags: [Flask, RSA, AES-GCM, Digital signatures, 2FA]
+priority: 40
+repo: https://github.com/lehhnh/cryptora
+cover: ../../assets/projects/cryptora.webp
+coverAlt: Cryptora app screenshot
+stack: [Python, Flask]
+role: Computer Security course project
+# year: TODO
+---
+
+## The problem
+
+Sending a file "securely" usually means trusting whoever stores it in between. Cryptora is a Computer Security course project that puts the cryptography in the user's hands instead: a file is encrypted for one specific recipient, only that recipient's private key can open it, and a signature proves who sent it and that nothing changed on the way.
+
+## What it does
+
+- **Hybrid file encryption** — each file gets a fresh random AES-256 key. The file is encrypted with AES-256-GCM, and that session key is wrapped with the recipient's RSA-2048 public key (RSA-OAEP). The sender, file name and timestamp are encrypted too, so the output leaks nothing but its size.
+- **Large files in blocks** — files over 5 MB are split into 1 MB blocks, each with its own nonce and GCM tag, so a large file never has to sit in memory as one piece and a corrupted block is caught on its own.
+- **Two output formats** — one `.enc` file with the wrapped key embedded, or a separate `.enc` + `.key` pair that can travel through different channels.
+- **Digital signatures** — sign any file with RSA-PKCS#1 v1.5 + SHA-256; verification tries every public key in your keyring and tells you who signed it.
+- **Key management** — RSA keypairs valid for 90 days (with a warning 7 days before expiry and a one-click extension). Public keys are shared as QR codes and imported by scanning them.
+- **Account security** — two-factor login by email OTP or an authenticator app (TOTP), 3 tries per code, and a 5-minute lockout after 5 wrong passphrases. An admin panel can lock accounts and read the full audit log.
+
+## How the keys are protected
+
+The private key is the most sensitive thing the app stores, so it is never kept in plain form:
+
+- Passphrases are hashed with **PBKDF2-HMAC-SHA256** (600,000 iterations, a 16-byte salt per user).
+- The private key is encrypted with **AES-256-GCM** under a key derived from the user's passphrase (PBKDF2, 1,000,000 iterations).
+- Changing the passphrase re-encrypts the private key automatically.
+- A second copy is encrypted under a server **master key**, so a user who forgets their passphrase can recover their keys with a one-time recovery code.
+
+```
+.enc file layout
+AENC | key flag | [wrapped session key] | metadata length | encrypted metadata
+     | block count | (nonce | tag | ciphertext) × n
+```
+
+## What I learned
+
+- **Authenticated encryption matters as much as encryption.** With AES-GCM, a single flipped byte makes decryption fail loudly instead of returning silent garbage — that is what makes the "tampered file" case safe.
+- **Designing a file format is part of the security.** Writing a magic header, a flag for where the key lives and explicit lengths made decryption predictable and let the app reject a malformed file before it does any work.
+- **Recovery is a trade-off.** The master-key copy makes account recovery possible, but it also means the server could decrypt private keys. For a stricter design I would drop it and accept that a lost passphrase means lost keys — or move key handling to the client.
